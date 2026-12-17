@@ -191,15 +191,13 @@ export class Tokenizer {
         });
     }
     cleanStopWords(inputIntent) {
-        const split = inputIntent.split(' ');
-        split.filter((word) => {
+        const split = inputIntent.split(' ').filter((word) => {
             return stop_words.includes(word);
         });
         return split.join(' ');
     }
     expandContractions(inputIntent) {
-        const split = inputIntent.split(' ');
-        split.map((word) => {
+        const split = inputIntent.split(' ').map((word) => {
             if (contractions.hasOwnProperty(word)) {
                 return contractions[word];
             }
@@ -252,7 +250,6 @@ export class Tokenizer {
 export class IntentClassifier {
     constructor(modelName, seq_max_len = 75) {
         this.tokenizer = new Tokenizer(modelName, seq_max_len);
-        this.modelName = modelName;
     }
     predict(intent) {
         return __awaiter(this, void 0, void 0, function* () {

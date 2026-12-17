@@ -189,8 +189,7 @@ export class Tokenizer {
   }
 
   private cleanStopWords(inputIntent: string): string {
-    const split: string[] = inputIntent.split(' ')
-    split.filter((word) => {
+    const split: string[] = inputIntent.split(' ').filter((word) => {
       return stop_words.includes(word)
     })
 
@@ -198,8 +197,7 @@ export class Tokenizer {
   }
 
   private expandContractions(inputIntent: string): string {
-    const split: string[] = inputIntent.split(' ')
-    split.map((word) => {
+    const split: string[] = inputIntent.split(' ').map((word) => {
       if (contractions.hasOwnProperty(word)) {
         return contractions[word]
       } else {
@@ -262,13 +260,10 @@ export class Tokenizer {
 // Load local ML Model
 export class IntentClassifier {
   model: tf.LayersModel
-  modelName: string
   tokenizer: Tokenizer
-  threshold: number
 
   constructor(modelName: string, seq_max_len: number = 75) {
     this.tokenizer = new Tokenizer(modelName, seq_max_len)
-    this.modelName = modelName
   }
 
   async predict(intent: string): Promise<boolean> {

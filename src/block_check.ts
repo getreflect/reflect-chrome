@@ -13,8 +13,5 @@ export function shouldBlockURL(href: string, site: string): boolean {
   const exactURL: string = cleanDomain(href, true)
   // if google.com is blocked, meet.google.com includes .google.com --> meet.google.com is not blocked
   // conversely if meet.google.com is blocked, google.com does not include meet.google.com --> google.com is not blocked
-  return (
-    ((!strippedURL.includes(`.${site}`) && strippedURL == site) || exactURL === site) &&
-    !isWhitelistedWrapper(href)
-  )
+  return (strippedURL == site || exactURL === site) && !isWhitelistedWrapper(href)
 }
