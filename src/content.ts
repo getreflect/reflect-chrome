@@ -16,6 +16,13 @@ checkIfBlocked()
 // re-check page everytime this page gets focus again
 window.addEventListener('focus', checkIfBlocked)
 
+// check once storage changed so that blocking the current page has instant feedback
+chrome.storage.onChanged.addListener((changes, areaName) => {
+  if (areaName == 'sync' && changes.blockedSites) {
+    checkIfBlocked()
+  }
+})
+
 // check to see if the current website needs to be blocked
 function checkIfBlocked(): void {
   // if onboarding, inject options to page
