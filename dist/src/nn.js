@@ -191,15 +191,13 @@ export class Tokenizer {
         });
     }
     cleanStopWords(inputIntent) {
-        const split = inputIntent.split(' ');
-        split.filter((word) => {
+        const split = inputIntent.split(' ').filter((word) => {
             return stop_words.includes(word);
         });
         return split.join(' ');
     }
     expandContractions(inputIntent) {
-        const split = inputIntent.split(' ');
-        split.map((word) => {
+        const split = inputIntent.split(' ').map((word) => {
             if (contractions.hasOwnProperty(word)) {
                 return contractions[word];
             }
@@ -252,8 +250,6 @@ export class Tokenizer {
 export class IntentClassifier {
     constructor(modelName, seq_max_len = 75) {
         this.tokenizer = new Tokenizer(modelName, seq_max_len);
-        this.modelName = modelName;
-        this.loadModel(this.modelName);
     }
     predict(intent) {
         return __awaiter(this, void 0, void 0, function* () {
@@ -269,7 +265,7 @@ export class IntentClassifier {
                     tf.dispose(inputTensor);
                     // threshold net output
                     const confidence = predictions[0];
-                    return confidence > (_a = storage.predictionThreshold, (_a !== null && _a !== void 0 ? _a : 0.5));
+                    return confidence > ((_a = storage.predictionThreshold) !== null && _a !== void 0 ? _a : 0.5);
                 });
             });
         });
@@ -290,6 +286,13 @@ export class IntentClassifier {
             // to be built and pushed to GPU.
             this.predict('');
             console.log('Model warmed.');
+        });
+    }
+    static create(modelName) {
+        return __awaiter(this, void 0, void 0, function* () {
+            const classifier = new IntentClassifier(modelName);
+            yield classifier.loadModel(modelName);
+            return classifier;
         });
     }
 }

@@ -4,21 +4,38 @@ export function addMinutes(date: Date, minutes: number): Date {
   return new Date(date.getTime() + minutes * 60000)
 }
 
-export function cleanDomain(urls: (string | undefined)[], exact = false): string {
-  // check to see if urls exist
-  if (urls[0] === undefined) {
+export function cleanDomain(
+  url: string | undefined,
+  exact: boolean = false,
+  user_input: boolean = false
+): string {
+  // check to see if urls exist or include spaces or <>
+  if (url === undefined || url.match(/[\s<>]/)) {
     // return empty if not
     return ''
   } else {
-    // regex match for url
-    const activeURL: RegExpMatchArray | null = urls[0].match(exact ? /^[\w]+:\/{2}([^#?]+)/ : /^[\w]+:\/{2}([\w\.:-]+)/)
+    // this will match any scheme that goes like scheme://
+    const https: RegExp = user_input ? /(^[\w\-\+]+:\/{2})?/ : /(^[\w\-\+]+:\/{2})/
+    // this will match the likes of www.google.com/search or www.google.com/
+    const domain: RegExp = exact ? /([^#?]+)/ : /([\w\.:-]+)/
+    const activeURL: RegExpMatchArray | null = url.match(new RegExp(https.source + domain.source))
 
     // no matching sites, return empty
     if (activeURL == null) {
       return ''
     } else {
-      // strip www.
-      return activeURL[1].replace('www.', '')
+      // check if url is not just http://
+      const schemeOnly: RegExpMatchArray | null = activeURL[2].match(/(^[\w\-\+]+:\/{2})/)
+      if (schemeOnly) {
+        return ''
+      }
+
+      if (activeURL[2].startsWith('www.')) {
+        // strip www.
+        return activeURL[2].replace('www.', '')
+      } else {
+        return activeURL[2]
+      }
     }
   }
 }

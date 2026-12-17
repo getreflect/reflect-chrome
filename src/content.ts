@@ -1,7 +1,8 @@
 import BlobAnimation from './blob_animation'
 import { getStorage, logIntentToStorage } from './storage'
-import { cleanDomain } from './util'
 import injectOptionsToOnboarding from './onboarding_options'
+import { cleanDomain } from './util'
+import { shouldBlockURL } from './block_check'
 
 // some constants
 const REFLECT_INFO: string = '#576ca8'
@@ -14,6 +15,13 @@ checkIfBlocked()
 
 // re-check page everytime this page gets focus again
 window.addEventListener('focus', checkIfBlocked)
+
+// check once storage changed so that blocking the current page has instant feedback
+chrome.storage.onChanged.addListener((changes, areaName) => {
+  if (areaName == 'sync' && changes.blockedSites) {
+    checkIfBlocked()
+  }
+})
 
 // check to see if the current website needs to be blocked
 function checkIfBlocked(): void {
@@ -36,17 +44,9 @@ function checkIfBlocked(): void {
       return
     }
 
-    const strippedURL: string = getStrippedUrl()
-    const exactURL: string = cleanDomain([window.location.href], true)
-
     // match current url against stored blocklist
     storage.blockedSites.forEach((site: string) => {
-      // if google.com is blocked, meet.google.com includes .google.com --> meet.google.com is not blocked
-      // conversely if meet.google.com is blocked, google.com does not include meet.google.com --> google.com is not blocked
-      if (
-        ((!strippedURL.includes(`.${site}`) && strippedURL.includes(site)) || exactURL === site) &&
-        !isWhitelistedWrapper()
-      ) {
+      if (shouldBlockURL(window.location.href, site)) {
         // found a match, check if currently on whitelist
         iterWhitelist()
       }
@@ -65,15 +65,9 @@ function displayStatus(
   $('#statusContent').show().delay(duration).fadeOut()
 }
 
-// check to see if domain is whitelisted
-function isWhitelistedWrapper(): boolean {
-  const WHITELISTED_WRAPPERS: string[] = ['facebook.com/flx', 'l.facebook.com']
-  return WHITELISTED_WRAPPERS.some((wrapper) => window.location.href.includes(wrapper))
-}
-
 // thin wrapper around util.ts/cleanDomain
 function getStrippedUrl(): string {
-  return cleanDomain([window.location.href])
+  return cleanDomain(window.location.href)
 }
 
 function iterWhitelist(): void {

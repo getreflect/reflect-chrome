@@ -1,9 +1,9 @@
 import * as nn from './nn'
 import { cleanDomain } from './util'
 import { getStorage, setStorage, addToBlocked, addToWhitelist, removeFromBlocked } from './storage'
-import setupContextMenus from './context_menus'
+import { createContextMenus } from './context_menus'
 import { Intent } from './types'
-import { setBadgeUpdate, cleanupBadge } from './badge'
+import { alarmNamePrefix, setBadgeUpdate, cancelBadgeRefreshAlarm, refreshBadge } from './badge'
 import { listenForCommand } from './commands'
 
 // On install script
@@ -18,6 +18,9 @@ chrome.runtime.onInstalled.addListener((details) => {
 
     firstTimeSetup()
   }
+
+  // create context menus
+  createContextMenus()
 
   // on version update
   const prevVersion: string = details.previousVersion
@@ -40,6 +43,46 @@ chrome.runtime.onInstalled.addListener((details) => {
   chrome.runtime.setUninstallURL('http://getreflect.app/uninstall')
 })
 
+// Listen for alarms to update the badge text every minute
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name.startsWith(alarmNamePrefix)) {
+    //clear alarm for some inactive tab if expired
+
+    const domain: string = alarm.name.slice(alarmNamePrefix.length)
+    getStorage().then((storage) => {
+      if (storage.whitelistedSites.hasOwnProperty(domain)) {
+        const expiry: Date = new Date(storage.whitelistedSites[domain])
+        const currentDate: Date = new Date()
+        const timeDifference: number = expiry.getTime() - currentDate.getTime()
+
+        if (timeDifference <= 0) {
+          cancelBadgeRefreshAlarm(domain)
+        }
+      }
+    })
+
+    // refresh badge for active tab timer
+    refreshBadge()
+  }
+})
+// Update badge text when changing tabs, focus, storage
+chrome.tabs.onActivated.addListener(() => {
+  refreshBadge()
+})
+chrome.tabs.onUpdated.addListener((_tabId, changeInfo, tab) => {
+  if (tab.active && changeInfo.url) {
+    refreshBadge()
+  }
+})
+chrome.windows.onFocusChanged.addListener(() => {
+  refreshBadge()
+})
+chrome.storage.onChanged.addListener((changes, areaName) => {
+  if (areaName == 'sync' && (changes.whitelistedSites || changes.isEnabled)) {
+    refreshBadge()
+  }
+})
+
 function firstTimeSetup(): void {
   // defualt to on
   turnFilteringOn()
@@ -47,7 +90,14 @@ function firstTimeSetup(): void {
   // set whitelist
   const whitelist: { [key: string]: string } = {}
   const intentList: { [key: string]: Intent } = {}
-  const blockedSites: string[] = ['facebook.com', 'twitter.com', 'instagram.com', 'youtube.com']
+  const blockedSites: string[] = [
+    'facebook.com',
+    'instagram.com',
+    'threads.com',
+    'tiktok.com',
+    'x.com',
+    'youtube.com',
+  ]
 
   setStorage({
     whitelistedSites: whitelist,
@@ -66,7 +116,7 @@ function firstTimeSetup(): void {
   })
 
   // set default badge background colour
-  chrome.browserAction.setBadgeBackgroundColor({
+  chrome.action.setBadgeBackgroundColor({
     color: '#576ca8',
   })
 }
@@ -81,16 +131,13 @@ chrome.runtime.onStartup.addListener(() => {
       icon = 'res/off.png'
     }
 
-    chrome.browserAction.setIcon({ path: { '16': icon } })
+    chrome.action.setIcon({ path: { '16': icon } })
   })
 })
 
 function turnFilteringOff(): void {
   setStorage({ isEnabled: false }).then(() => {
-    // stop checking for badge updates
-    cleanupBadge()
-
-    chrome.browserAction.setIcon({ path: 'res/off.png' }, () => {
+    chrome.action.setIcon({ path: 'res/off.png' }, () => {
       console.log('Filtering disabled')
     })
     reloadActive()
@@ -99,10 +146,7 @@ function turnFilteringOff(): void {
 
 function turnFilteringOn(): void {
   setStorage({ isEnabled: true }).then(() => {
-    // start badge update counter
-    setBadgeUpdate()
-
-    chrome.browserAction.setIcon({ path: 'res/on.png' }, () => {
+    chrome.action.setIcon({ path: 'res/on.png' }, () => {
       console.log('Filtering enabled.')
     })
     reloadActive()
@@ -113,7 +157,7 @@ function turnFilteringOn(): void {
 function reloadActive(): void {
   getStorage().then((storage) => {
     chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-      const currentUrl = cleanDomain(tabs.map((tab) => tab.url))
+      const currentUrl = cleanDomain(tabs[0]?.url)
       if (storage.blockedSites.includes(currentUrl)) {
         chrome.tabs.reload(tabs[0].id)
       }
@@ -138,37 +182,41 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
     case 'pgAddDomainToFilterList':
       chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
         const urls: string[] = tabs.map((x) => x.url)
-        const domain: string = cleanDomain(urls)
+        const domain: string = cleanDomain(urls[0])
         addToBlocked(domain)
       })
       break
   }
 })
 
-// load context menus
-setupContextMenus()
-
 // Load ML model
-const model: nn.IntentClassifier = new nn.IntentClassifier('acc85.95')
+let modelPromise: Promise<nn.IntentClassifier> | undefined
+
+function getModel(): Promise<nn.IntentClassifier> {
+  if (!modelPromise) {
+    modelPromise = nn.IntentClassifier.create('acc85.95')
+  }
+  return modelPromise
+}
 
 // Listen for new signals from non-background scripts
 chrome.runtime.onConnect.addListener((port) => {
   // check comm channel
   switch (port.name) {
     // listens for messages from content scripts
-    case 'intentStatus': {
+    case 'intentStatus':
       port.onMessage.addListener((msg) => intentHandler(port, msg))
-    }
+      break
 
     // listens for messages from popup
-    case 'toggleState': {
+    case 'toggleState':
       port.onMessage.addListener((msg) => toggleStateHandler(port, msg))
-    }
+      break
 
     // listens for block from popup
-    case 'blockFromPopup': {
+    case 'blockFromPopup':
       port.onMessage.addListener((msg) => blockFromPopupHandler(port, msg))
-    }
+      break
   }
 })
 
@@ -188,6 +236,7 @@ async function intentHandler(port: chrome.runtime.Port, msg) {
       return
     }
 
+    const model: nn.IntentClassifier = await getModel()
     // send to nlp model for prediction
     const valid: boolean = await model.predict(intent)
     if (!valid) {
@@ -200,8 +249,10 @@ async function intentHandler(port: chrome.runtime.Port, msg) {
     // add whitelist period for site
     chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
       const urls: string[] = tabs.map((x) => x.url)
-      const domain: string = cleanDomain(urls)
-      addToWhitelist(domain, WHITELIST_PERIOD)
+      const domain: string = cleanDomain(urls[0])
+      addToWhitelist(domain, WHITELIST_PERIOD).then(() => {
+        setBadgeUpdate(domain)
+      })
     })
 
     // send status to tab

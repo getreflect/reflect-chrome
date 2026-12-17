@@ -41,15 +41,22 @@ export function setStorage(key: Storage): Promise<void> {
 }
 
 // Add a single url to blocklist (does nothing if url is already in list)
-export function addToBlocked(url: string, callback?: () => any): void {
+export function addToBlocked(url: string, callback?: (msg: string) => void): void {
+  url = cleanDomain(url, true, true)
+  if (url == '') {
+    callback ? callback('invalid URL') : () => {}
+    return
+  }
   getStorage().then((storage) => {
-    // url = cleanDomain([url]) === '' ? url : cleanDomain([url])
+    // url = cleanDomain(url) === '' ? url : cleanDomain(url)
     if (!storage.blockedSites.includes(url)) {
       storage.blockedSites.push(url)
       setStorage({ blockedSites: storage.blockedSites }).then(() => {
         console.log(`${url} added to blocked sites`)
-        callback ? callback() : () => {}
+        callback ? callback('') : () => {}
       })
+    } else {
+      callback ? callback(url + ' already in blocklist') : () => {}
     }
   })
 }
@@ -67,15 +74,13 @@ export function removeFromBlocked(url: string): void {
 
 // Add a single url to whitelist with associated whitelist duration
 // (replaces any existing entries)
-export function addToWhitelist(url: string, minutes: number): void {
-  getStorage().then((storage) => {
+export async function addToWhitelist(url: string, minutes: number): Promise<void> {
+  return getStorage().then((storage) => {
     let whitelistedSites: { [key: string]: string } = storage.whitelistedSites
     let expiry: Date = addMinutes(new Date(), minutes)
     whitelistedSites[url] = expiry.toJSON()
 
-    setStorage({ whitelistedSites: whitelistedSites }).then(() => {
-      console.log(`${url} added to whitelisted sites`)
-    })
+    return setStorage({ whitelistedSites: whitelistedSites })
   })
 }
 

@@ -2,11 +2,22 @@
     "compilerOptions": {
         "target": "es6",
         "sourceMap": false,
-        "types": ["@types/chrome", "node", "@types/jquery", "@types/jqueryui"],
+        "types": ["chrome", "node", "jquery", "jqueryui"],
         "typeRoots": ["node_modules/@types"],
-        "moduleResolution": "node",
+        "moduleResolution": "bundler",
         "lib": ["es2017", "dom"],
         "skipLibCheck": true,
+        "rootDir": "src",
         "outDir": "build",
-    }
+        "strict": false
+    },
+    "include": [
+        "src/*.ts"
+    ],
+    "exclude": [
+        "src/*.test.ts",
+        "node_modules",
+        "build",
+        "dist"
+    ]
 }
